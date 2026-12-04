@@ -329,7 +329,7 @@ details.more[open] summary::after{content:"−"}
 <script>
 const I18N = {
 en: {
-  dir:'ltr', app:'Work-tools', tabPay:'Pay', payWho:'Nurse', payShifts:'{n} scheduled overtime shifts · {h} h in {m}', payNote:'Pick a nurse to offer their scheduled overtime to the calculator. Salaries stay in this tab and are never saved unless you choose to.', payFrame:'Wage and overtime calculator', months:['January','February','March','April','May','June','July','August','September','October','November','December'],
+  dir:'ltr', app:'Work-tools', tabPay:'Pay', payFrame:'Wage and overtime calculator', months:['January','February','March','April','May','June','July','August','September','October','November','December'],
   wd:['Su','Mo','Tu','We','Th','Fr','Sa'], wdLong:['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'],
   men:"Men's ward", women:"Women's ward", villas:'Villas', tabMen:'Men', tabWomen:'Women', tabVillas:'Villas', tabDay:'By day', tabChecks:'Checks', tabSettings:'Settings',
   dayTeam:'Day team', nightTeam:'Night team', day:'Day', night:'Night', onD:'Day on duty', onN:'Night on duty',
@@ -383,7 +383,7 @@ en: {
   villaName:'Villa name', vipLong:'VIP villa', addVilla:'Add villa', emptyFirst:'When short, leave empty first', efFewest:'Fewest patients', efVip:'Never the VIP',
 },
 ar: {
-  dir:'rtl', app:'أدوات العمل', tabPay:'الأجر', payWho:'الممرض', payShifts:'{n} مناوبة إضافية مجدولة · {h} ساعة في {m}', payNote:'اختر ممرضًا لنعرض مناوباته الإضافية المجدولة على الحاسبة. الرواتب تبقى في هذه الصفحة ولا تُحفظ إلا إن اخترت ذلك.', payFrame:'حاسبة الأجر والعمل الإضافي', months:['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'],
+  dir:'rtl', app:'أدوات العمل', tabPay:'الأجر', payFrame:'حاسبة الأجر والعمل الإضافي', months:['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'],
   wd:['أحد','إثن','ثلا','أرب','خمي','جمع','سبت'], wdLong:['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'],
   men:'تنويم الرجال', women:'تنويم النساء', villas:'الفلل', tabMen:'الرجال', tabWomen:'النساء', tabVillas:'الفلل', tabDay:'حسب اليوم', tabChecks:'التدقيق', tabSettings:'الإعدادات',
   dayTeam:'فريق النهار', nightTeam:'فريق الليل', day:'نهاري', night:'ليلي', onD:'مناوبو النهار', onN:'مناوبو الليل',
@@ -1047,7 +1047,7 @@ function render(){
   const tabs=W_().map(w=>[w.key,tabName[w.key]||w.key]).concat([['day',l.tabDay],['pay',l.tabPay],['checks',l.tabChecks,total]]);
   $('#tabs').innerHTML=tabs.map(([k,t,c])=>`<button class="tab" role="tab" aria-selected="${S.view===k}" data-act="view" data-v="${k}">${t}${c===undefined?'':`<span class="dot ${c?'':'ok'}">${c||'✓'}</span>`}</button>`).join('');
   const main=$('#main');
-  if(S.view==='pay'){ if($('#payFrame')) $('#payPick').innerHTML=payPick(); else main.innerHTML=payView(); sendPay(); }
+  if(S.view==='pay'){ const f=$('#payFrame'); if(!f||!f.src.includes('lang='+S.lang)) main.innerHTML=payView(); }
   else if(V[S.view]) main.innerHTML=wardView(S.view,V[S.view]);
   else if(S.view==='day') main.innerHTML=dayView();
   else if(S.view==='checks') main.innerHTML=checksView(V);
@@ -1147,36 +1147,14 @@ function drawPlanner(){
   </div>`;
 }
 
-// ===== Pay tab: the wage calculator (pay.html, same origin) with roster hours offered as a suggestion =====
-function payNurses(){
-  const m=M(), Ln=S.cfg.shiftLen, out=[];
-  W_().forEach(w=>{ const g=m.grids&&m.grids[w.key]; if(!g) return;
-    w.nurses.filter(x=>x.on&&g[x.id]).forEach(x=>{ const n=g[x.id].filter(c=>c.ot&&(c.s==='D'||c.s==='N')).length; out.push({key:w.key+':'+x.id,name:x.name,ward:wardName(w.key),shifts:n,hours:n*Ln}); }); });
-  return out;
-}
-function payPick(){
-  const l=L(), list=payNurses(); if(!list.length) return '';
-  const cur=list.find(x=>x.key===S.payNurse)||list[0]; S.payNurse=cur.key;
-  return `<div class="form" style="padding:12px 16px"><div class="field"><label class="lbl" for="payNurse">${l.payWho}</label>
-    <select id="payNurse" data-chg="payNurse" style="height:44px;max-width:60vw;border:1px solid var(--line-2);border-radius:var(--r-sm);background:var(--bg);padding:0 8px;font-size:16px">${list.map(x=>`<option value="${esc(x.key)}" ${x.key===cur.key?'selected':''}>${esc(x.name)} · ${esc(x.ward)}</option>`).join('')}</select></div>
-    <p class="num" data-shifts="${cur.shifts}" data-hours="${cur.hours}" style="margin:8px 0 0;color:var(--ink);font-size:15px">${fmt(l.payShifts,{n:cur.shifts,h:cur.hours,m:l.months[S.cfg.month]})}</p>
-    <p style="margin:6px 0 0;color:var(--muted);font-size:13.5px">${l.payNote}</p></div>`;
-}
+// ===== Pay tab: the wage and overtime calculator as a separate tool (pay.html). No staff or roster data is shared. =====
 function payView(){
-  const l=L();
-  return `<section class="panel" style="margin-bottom:12px" id="payPick">${payPick()}</section>
-    <iframe id="payFrame" src="pay.html?embed=1&theme=roman&lang=${S.lang}" title="${esc(l.payFrame)}" style="display:block;width:100%;height:1400px;border:0;background:transparent"></iframe>`;
-}
-function sendPay(){
-  const f=$('#payFrame'); if(!f||!f.contentWindow) return;
-  const cur=payNurses().find(x=>x.key===S.payNurse);
-  f.contentWindow.postMessage({type:'worktools:hours',hours:cur?cur.hours:0,shifts:cur?cur.shifts:0,label:cur?cur.name:'',lang:S.lang},location.origin);
+  return `<iframe id="payFrame" src="pay.html?embed=1&theme=roman&lang=${S.lang}" title="${esc(L().payFrame)}" style="display:block;width:100%;height:1400px;border:0;background:transparent"></iframe>`;
 }
 window.addEventListener('message',e=>{
-  if(e.origin!==location.origin||!e.data) return;
-  const f=$('#payFrame'); if(!f||e.source!==f.contentWindow) return;
-  if(e.data.type==='worktools:height') f.style.height=Math.max(600,Math.min(20000,+e.data.h|0))+'px';
-  if(e.data.type==='worktools:ready') sendPay();
+  const f=$('#payFrame');
+  if(!f||e.origin!==location.origin||e.source!==f.contentWindow||!e.data||e.data.type!=='worktools:height') return;
+  f.style.height=Math.max(600,Math.min(20000,+e.data.h|0))+'px';
 });
 
 function dayView(){
@@ -1552,7 +1530,6 @@ document.addEventListener('input',e=>{ const t=e.target;
 });
 document.addEventListener('change',e=>{ const t=e.target, c=t.dataset.chg; if(!c) return;
   if(c==='restore'){ const f=t.files&&t.files[0]; if(!f) return; const r=new FileReader(); r.onload=()=>{ try{ const o=JSON.parse(r.result); if(!o.cfg||!o.wards) throw 0; const lang=S.lang, view=S.view; S=migrate(o); S.lang=lang; S.view=view; save(); render(); toast(L().restored); }catch(err){ toast(L().badFile); } }; r.readAsText(f); return; }
-  if(c==='payNurse'){ S.payNurse=t.value; save(); render(); return; }
   if(c==='vname'){ const w=ward('villas'), i=+t.dataset.i, v=(t.value||'').trim().toUpperCase().slice(0,3); if(v&&!w.posts.some((p,j)=>j!==i&&p.id===v)) w.posts[i].id=v; save(); render(); return; }
   if(c==='vvip'){ ward('villas').posts[+t.dataset.i].vip=t.checked; save(); render(); return; }
   if(c==='active'){ const w=ward(t.dataset.w); w.active=t.checked; const m=M(); if(!t.checked&&m.grids) delete m.grids[w.key]; save(); render(); return; }

@@ -432,7 +432,37 @@ const Engine = (() => {
   const wardSalt = k => ({ men: 1, women: 2, villas: 3 }[k] || 4);
 
   function generateWard(ward, cfg, wardLocks, seed) {
-    return cfg.block ? patternWard(ward, cfg, wardLocks, seed) : flexWard(ward, cfg, wardLocks, seed);
+    const grid = cfg.block ? patternWard(ward, cfg, wardLocks, seed) : flexWard(ward, cfg, wardLocks, seed);
+    return capTrim(ward, cfg, wardLocks, grid);
+  }
+
+  // The overtime cap is a hard limit: drop shifts from anyone above it, at the edge of a block,
+  // taking first the days that have more cover than needed. Gaps this leaves are reported as errors.
+  function capTrim(ward, cfg, wardLocks, grid) {
+    const days = daysIn(cfg.year, cfg.month);
+    const nurses = ward.nurses.filter(n => n.on && grid[n.id]);
+    const minOf = T => T === 'D' ? ward.minD : ward.minN;
+    const count = (d, T) => nurses.filter(n => grid[n.id][d].s === T).length;
+    const W = (id, d) => d >= 0 && d < days && WORK(grid[id][d].s);
+    for (const n of nurses) {
+      const max = maxShiftsFor(n, cfg, wardLocks, days);
+      const row = grid[n.id];
+      let over = row.filter(c => WORK(c.s)).length - max;
+      while (over > 0) {
+        const cand = [];
+        for (let d = 0; d < days; d++) {
+          const c = row[d];
+          if (!WORK(c.s) || c.lock) continue;
+          const edge = !W(n.id, d - 1) || !W(n.id, d + 1);
+          cand.push({ d, k: (count(d, c.s) > minOf(c.s) ? 0 : 10) + (edge ? 0 : 5) + (c.ot ? 0 : 1) });
+        }
+        if (!cand.length) break;
+        cand.sort((a, b) => a.k - b.k || b.d - a.d);
+        row[cand[0].d] = { s: 'O' };
+        over--;
+      }
+    }
+    return grid;
   }
 
   // ===== Villa posts: who covers which villa on each shift =====
